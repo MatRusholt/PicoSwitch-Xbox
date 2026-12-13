@@ -150,7 +150,11 @@ tud_descriptor_string_cb(uint8_t index, uint16_t langid)
 
         bool labels;
         const char *str;
-        if (index == 4 || index == 5) {
+        char diagnostic[32];
+        if (index == 6 || index == 7) {
+            read_radio(index, diagnostic);
+            str = diagnostic;
+        } else if (index == 4 || index == 5) {
             bool wifi = read_setup(&labels);
             str = index == 5 ? (labels ? "letters" : "positions") : (wifi ? "open" : "off");
         } else {

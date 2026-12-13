@@ -1,4 +1,4 @@
-# Building PicoSwitch Xbox 2.1.0-rc.1
+# Building PicoSwitch Xbox 2.1.0-rc.2
 
 Run commands from the repository root. Install Git, Python 3, CMake 3.x, Ninja, a native C/C++ toolchain and Arm GNU Toolchain for bare metal with newlib. Use a short local checkout path on Windows.
 
@@ -14,7 +14,7 @@ In PowerShell use `python` and `$env:PICO_SDK_PATH = "$PWD\.deps\sdk"`. Output i
 
 The preparation script fetches pinned copies of Pico SDK 1.5.1, Bluepad32 4.0.2 and BTstack into `.deps`. The v2 Bluepad32 patch includes the original multi-controller descriptor change, filters Bluetooth discovery by saved addresses or the pairing timer, uses the lwIP polling architecture and keeps a local source path out of diagnostics. The BTstack HIDS fix comes from `Kilde/BTstack.patch`. The remaining v1 patches are historical.
 
-Core 0 services TinyUSB and snapshots. Core 1 polls Bluetooth and lwIP, handles BOOTSEL in RAM with SDK multicore lockout, and stores the player table and preferences in the BTstack flash bank. USB indexed strings 4 and 5 expose only the setup state (open or off) and the current layout. The 2.0 flash record, including the old random key field, stays compatible for rollback. The open AP does not use or disclose that field. The standard eight-byte reports are unchanged. The phone page is embedded at build time.
+Core 0 services TinyUSB and snapshots. Core 1 polls Bluetooth and lwIP, handles BOOTSEL in RAM with SDK multicore lockout, and stores the player table and preferences in the BTstack flash bank. USB indexed strings 4 and 5 expose only the setup state (open or off) and the current layout. The 2.0 flash record, including the old random key field, stays compatible for rollback. The open AP does not use or disclose that field. The standard eight-byte reports are unchanged. Read-only USB strings 6 and 7 report the radio startup stage and four counters (uptime in ms, current and previous hold times in ms, Wi-Fi seconds remaining). These are available over USB only. The phone page is embedded at build time.
 
 ## Temporary access point
 

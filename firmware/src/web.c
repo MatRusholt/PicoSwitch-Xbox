@@ -106,6 +106,9 @@ static err_t receive(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) 
     if (!leased_phone(&pcb->remote_ip)) return finish(c, true);
     uint8_t labels = 0, zone = 0;
     enum Route r = route(c->request, &labels, &zone);
+    if (r == PAGE) radio_stage("page");
+    if (r == STATUS) radio_stage("live");
+    if (r == PORTAL) radio_stage("portal");
     bool edit = r == SAVE || r == OPEN_PAIR || r == END_PAIR;
     err_t sent;
     if (edit && !stage_route(state, r, labels, zone)) {
@@ -159,18 +162,25 @@ void web_stop(void) {
 
 bool web_start(Players *players) {
     state = players;
+    radio_stage("starting AP");
     cyw43_arch_enable_ap_mode("PicoSwitch Setup", NULL, CYW43_AUTH_OPEN);
-    if (!(cyw43_state.itf_state & (1u << CYW43_ITF_AP))) return false;
+    if (!(cyw43_state.itf_state & (1u << CYW43_ITF_AP))) {
+        radio_stage("no AP interface");
+        return false;
+    }
+    radio_stage("association limit");
     // Ask CYW43 for one association. Independently enforce one lease at HTTP and DNS.
     uint8_t limit[13] = "maxassoc\0\1\0\0\0";
     cyw43_ioctl(&cyw43_state, CYW43_IOCTL_SET_VAR, sizeof(limit), limit, CYW43_ITF_STA);
     ip_addr_t ip, mask;
     IP4_ADDR(&ip, 192,168,4,1);
     IP4_ADDR(&mask, 255,255,255,0);
+    radio_stage("DHCP");
     dhcp_server_init(&dhcp, &ip, &mask);
     struct tcp_pcb *pcb = tcp_new();
     if (dhcp.udp && pcb && tcp_bind(pcb, &ip, 80) == ERR_OK) listener = tcp_listen(pcb);
     if (!listener) {
+        radio_stage(!dhcp.udp ? "DHCP failed" : "HTTP bind failed");
         if (pcb) tcp_abort(pcb);
         web_stop();
         return false;
@@ -178,5 +188,6 @@ bool web_start(Players *players) {
     dns = udp_new();
     if (dns && udp_bind(dns, &ip, 53) == ERR_OK) udp_recv(dns, resolve, NULL);
     tcp_accept(listener, accept_client);
+    radio_stage("listening");
     return true;
 }

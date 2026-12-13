@@ -12,7 +12,7 @@ Connect two Bluetooth Xbox controllers to one Raspberry Pi Pico W. Each controll
 | --- | --- |
 | [v1 test UF2](PicoSwitch-Xbox-Pico-W-test.uf2) Â· USB 0101 | Two Xbox controllers produced independent, simultaneous input on Windows on 13 December 2026. The published file replaces a local diagnostic path in the tested build. |
 | 2.0.0-rc.1 · USB 0200 | Original WPA2 setup with a password shown in the PC tester. |
-| 2.1.0-rc.1 · USB 0210 | Open setup network, physical BOOTSEL confirmation. Installed on Pico W and verified on four Windows USB interfaces. See [release notes](CHANGELOG.md). |
+| 2.1.0-rc.2 · USB 0211 | Open setup network and physical BOOTSEL confirmation. Verified on four Windows USB interfaces. A phone opened the portal and requested live data. See [release notes](CHANGELOG.md). |
 
 **Switch compatibility is still unverified.** Four USB interfaces appear even with no controllers connected. Two independent button presses are the useful test. Four-player operation has not been tested.
 
@@ -27,7 +27,7 @@ Use the original **RP2040 Pico W** and a USB data cable. Save a private flash ba
 
 ## Set up 2.1 from a phone
 
-1. With the Pico running, hold **BOOTSEL for 3 seconds** and release. Wi-Fi is off at boot.
+1. With the Pico running, hold **BOOTSEL for 3 seconds**. **Release as soon as the LED turns solid.** Setup begins on release. Wi-Fi is off at boot. Do not keep holding the button while looking for the network. A 10-second hold resets RC2 and clears pairings.
 2. On your phone, connect to **PicoSwitch Setup** without a password. Stay connected when the phone reports no internet. If the network sign-in page does not appear, open [http://192.168.4.1](http://192.168.4.1).
 3. Review live buttons and sticks. Battery estimates appear only when reported. Brief taps can fall between screen refreshes.
 4. Choose a layout and stick dead zone, then tap **Request settings change**. To start or stop controller pairing, use **Pair 90 s** or **Close** instead.
@@ -44,7 +44,7 @@ Use the original **RP2040 Pico W** and a USB data cable. Save a private flash ba
 | 3 seconds | Start setup | End setup |
 | 10 seconds, until the LED flashes very fast | Clear remembered players, Bluetooth keys and settings and restart | Same reset |
 
-Fast regular blinking means pairing is open. An almost solid light indicates Wi-Fi setup. Confirmation takes priority over pairing, which takes priority over Wi-Fi. In play mode the LED gives one pulse per connected pad every three seconds, or one brief flicker while waiting.
+Fast regular blinking means pairing is open. Wi-Fi can still be active during this time. An almost solid light indicates Wi-Fi setup. Confirmation takes priority over pairing, which takes priority over Wi-Fi. In play mode the LED gives one pulse per connected pad every three seconds, or one brief flicker while waiting.
 
 The Pico remembers the first available USB slot for each controller address. Turn known controllers on in either order. The console can still assign its own player numbers. Devices that change Bluetooth address may need pairing again. All four saved slots remain reserved until reset.
 

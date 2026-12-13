@@ -51,11 +51,11 @@ static void init(int argc, const char **argv) {
 static void ready(void) {
     btstack_tlv_get_instance(&store, &context);
     Settings s = {0};
-    if (!store) return;
+    if (!store) { radio_stage("storage unavailable"); return; }
     if (store->get_tag(context, tag, (uint8_t *)&s, sizeof(s)) != sizeof(s) || !valid_settings(&s)) {
         s = (Settings){.version=2, .zone=10};
         snprintf(s.key, sizeof(s.key), "%08lx%08lx", (unsigned long)get_rand_32(), (unsigned long)get_rand_32());
-        if (!persist(&s)) return;
+        if (!persist(&s)) { radio_stage("storage failed"); return; }
     }
     players.cfg = s;
     publish_setup(false, s.labels);
@@ -63,6 +63,7 @@ static void ready(void) {
     if (!known(&s, 0)) players.pair_left = PAIR_MS;
     last = to_ms_since_boot(get_absolute_time());
     started = true;
+    radio_stage("ready");
     uni_bt_enable_new_connections_unsafe(true);
 }
 
@@ -147,8 +148,17 @@ void service_controls(void) {
     uint32_t now = to_ms_since_boot(get_absolute_time());
     if (!started || now - last < 40) return;
     bool down = false;
-    if (flash_safe_execute(sample_button, &down, 20) != PICO_OK) return;
+    static uint32_t previous, updated;
+    if (flash_safe_execute(sample_button, &down, 20) != PICO_OK) {
+        radio_stage("button read error");
+        return;
+    }
+    if (!down && players.held) previous = players.held;
     enum Action action = advance(&players, now - last, down);
+    if (now - updated >= 200 || action != NONE) {
+        updated = now;
+        radio_counters(now, players.held, previous, players.wifi_left/1000);
+    }
     last = now;
     if (action == RESET) {
         uni_bt_del_keys_unsafe();
@@ -162,6 +172,7 @@ void service_controls(void) {
     if (ap && !players.wifi_left) {
         end_setup(&players);
         web_stop();
+        radio_stage("stopped");
         ap = false;
         publish_setup(false, players.cfg.labels);
     } else if (!ap && players.wifi_left) {

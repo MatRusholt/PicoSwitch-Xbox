@@ -1,5 +1,13 @@
 # PicoSwitch Xbox changes
 
+## 2.1.0-rc.2 · Wi-Fi diagnostics
+
+RP2040 Pico W, USB revision 0211. Adds read-only USB indicators for startup stages and BOOTSEL timing. Verified an open PicoSwitch Setup network, captive portal, page delivery, live status requests and USB button input from one controller during setup. Two-player and Switch tests are pending for this build.
+
+With USB connected, hold BOOTSEL for 3 seconds and **release when the LED turns solid**. Connect on your phone without a password. If necessary, open http://192.168.4.1. Review the change and tap BOOTSEL once within 20 seconds to approve. Anyone nearby can observe unencrypted traffic. Wi-Fi stops after 3 minutes.
+
+**Do not keep holding BOOTSEL while looking for Wi-Fi.** A hold of 10 seconds or longer resets this build when released, clearing pairings and preferences.
+
 ## 2.1.0-rc.1 · Open setup with physical confirmation
 
 RP2040 Pico W only. USB revision 0210. Boot and four USB interfaces verified on Windows after flashing.

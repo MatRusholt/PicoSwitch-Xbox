@@ -12,7 +12,9 @@ struct uni_platform *get_my_platform(void);
 static uint32_t radio_stack[3072] __attribute__((aligned(8)));
 
 static void radio_task(void) {
-    if (cyw43_arch_init()) return;
+    radio_stage("init");
+    if (cyw43_arch_init()) { radio_stage("init error"); return; }
+    radio_stage("bluetooth");
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);
     uni_platform_set_custom(get_my_platform());
     uni_init(0, NULL);

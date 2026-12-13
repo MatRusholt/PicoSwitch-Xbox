@@ -47,3 +47,28 @@ bool read_setup(bool *labels) {
     critical_section_exit(&lock);
     return wifi;
 }
+
+#include <stdio.h>
+#include <string.h>
+static char radio_text[2][32] = {"boot","waiting"};
+
+void radio_stage(const char *text) {
+    critical_section_enter_blocking(&lock);
+    strncpy(radio_text[0], text, sizeof(radio_text[0])-1);
+    critical_section_exit(&lock);
+}
+
+void radio_counters(uint32_t tick, uint32_t held, uint32_t previous, uint32_t seconds) {
+    char text[32] = {0};
+    snprintf(text, sizeof(text), "%u %u %u %u", (unsigned)tick, (unsigned)held,
+             (unsigned)previous, (unsigned)seconds);
+    critical_section_enter_blocking(&lock);
+    memcpy(radio_text[1], text, sizeof(text));
+    critical_section_exit(&lock);
+}
+
+void read_radio(uint8_t index, char text[32]) {
+    critical_section_enter_blocking(&lock);
+    memcpy(text, radio_text[index == 7], 32);
+    critical_section_exit(&lock);
+}
