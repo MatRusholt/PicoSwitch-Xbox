@@ -1,0 +1,373 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0a32342..347f4a4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -12,24 +12,32 @@ include(pico_sdk_import.cmake)
+ set(BLUEPAD32_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/bluepad32)
+ 
+ # To use BTstack from Pico SDK do
+-#set(BTSTACK_ROOT ${PICO_SDK_PATH}/lib/btstack)
++#set(PICO_BTSTACK_PATH ${PICO_SDK_PATH}/lib/btstack)
+ # To use it from Bluepad32 (up-to-date, with custom patches for controllers):
+-set(BTSTACK_ROOT ${BLUEPAD32_ROOT}/external/btstack)
++set(PICO_BTSTACK_PATH ${BLUEPAD32_ROOT}/external/btstack)
+ 
+ project(PicoSwitchWGA C CXX ASM)
+ set(CMAKE_C_STANDARD 11)
+ set(CMAKE_CXX_STANDARD 17)
+ 
+ # initialize the Raspberry Pi Pico SDK
++if(DEFINED HOST_PIOASM)
++    add_executable(Pioasm IMPORTED GLOBAL)
++    set_property(TARGET Pioasm PROPERTY IMPORTED_LOCATION "${HOST_PIOASM}")
++    set(Pioasm_FOUND TRUE)
++endif()
+ pico_sdk_init()
+ 
+ file(GLOB_RECURSE SOURCES "src/*.c")
+ add_executable(PicoSwitchWGA ${SOURCES})
++target_compile_definitions(PicoSwitchWGA PRIVATE PICO_CORE1_STACK_SIZE=4096)
+ 
+ target_include_directories(PicoSwitchWGA PRIVATE
+     src
+     bluepad32/src/components/bluepad32/include)
+-include_directories(include)
++include_directories(include
++    ${PICO_BTSTACK_PATH}/3rd-party/bluedroid/encoder/include
++    ${PICO_BTSTACK_PATH}/3rd-party/bluedroid/decoder/include)
+ 
+ # Needed for btstack_config.h / sdkconfig.h
+ # so that libblupad32 can include them
+@@ -43,6 +51,7 @@ target_link_libraries(PicoSwitchWGA
+     bluepad32
+     tinyusb_device
+     tinyusb_board
++    pico_flash
+     pico_multicore
+ )
+ 
+@@ -52,4 +61,10 @@ pico_enable_stdio_usb(PicoSwitchWGA 0)
+ pico_enable_stdio_uart(PicoSwitchWGA 0)
+ 
+ # create map/bin/hex/uf2 file in addition to ELF.
+-pico_add_extra_outputs(PicoSwitchWGA)
++if(DEFINED HOST_PICOTOOL)
++    pico_add_bin_output(PicoSwitchWGA)
++    add_custom_command(TARGET PicoSwitchWGA POST_BUILD
++        COMMAND "${HOST_PICOTOOL}" uf2 convert $<TARGET_FILE:PicoSwitchWGA> PicoSwitchWGA.uf2 --family rp2040 VERBATIM)
++else()
++    pico_add_extra_outputs(PicoSwitchWGA)
++endif()
+diff --git a/include/SwitchDescriptors.h b/include/SwitchDescriptors.h
+index 7655331..1687227 100644
+--- a/include/SwitchDescriptors.h
++++ b/include/SwitchDescriptors.h
+@@ -60,6 +60,7 @@ typedef struct
+ 	uint8_t ly;
+ 	uint8_t rx;
+ 	uint8_t ry;
++    uint8_t vendor;
+ } SwitchOutReport;
+ 
+ typedef struct {
+@@ -90,7 +91,7 @@ static const uint8_t switch_device_descriptor[] =
+ 		0x40,		// bMaxPacketSize0 64
+ 		0x0D, 0x0F, // idVendor 0x0F0D
+ 		0x92, 0x00, // idProduct 0x92
+-		0x00, 0x01, // bcdDevice 2.00
++		0x01, 0x01, // bcdDevice 1.01, multi-BLE build
+ 		0x01,		// iManufacturer (String Index)
+ 		0x02,		// iProduct (String Index)
+ 		0x00,		// iSerialNumber (String Index)
+diff --git a/include/report.h b/include/report.h
+index 21f9153..8e83710 100644
+--- a/include/report.h
++++ b/include/report.h
+@@ -4,6 +4,7 @@
+ #include "usb.h"
+ #include "SwitchDescriptors.h"
+ 
++void init_gamepad_reports(void);
+ void set_global_gamepad_report(SwitchIdxOutReport *rpt);
+ void get_global_gamepad_report(SwitchIdxOutReport *rpt);
+ 
+diff --git a/src/btstack_config.h b/src/btstack_config.h
+index 1a4c655..959e076 100644
+--- a/src/btstack_config.h
++++ b/src/btstack_config.h
+@@ -20,12 +20,12 @@
+ #define MAX_NR_BNEP_CHANNELS 1
+ #define MAX_NR_BNEP_SERVICES 1
+ #define MAX_NR_BTSTACK_LINK_KEY_DB_MEMORY_ENTRIES 2
+-#define MAX_NR_GATT_CLIENTS 1
++#define MAX_NR_GATT_CLIENTS 4
+ #define MAX_NR_HCI_CONNECTIONS 4
+-#define MAX_NR_HID_HOST_CONNECTIONS 1
+-#define MAX_NR_HIDS_CLIENTS 1
++#define MAX_NR_HID_HOST_CONNECTIONS 4
++#define MAX_NR_HIDS_CLIENTS 4
+ #define MAX_NR_HFP_CONNECTIONS 1
+-#define MAX_NR_L2CAP_CHANNELS 6
++#define MAX_NR_L2CAP_CHANNELS 12
+ #define MAX_NR_L2CAP_SERVICES 5
+ #define MAX_NR_RFCOMM_CHANNELS 1
+ #define MAX_NR_RFCOMM_MULTIPLEXERS 1
+diff --git a/src/main.c b/src/main.c
+index 8481375..247ad6d 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -7,6 +7,8 @@
+ 
+ #include "sdkconfig.h"
+ #include "usb.h"
++#include "report.h"
++#include <pico/flash.h>
+ 
+ // Sanity check
+ #ifndef CONFIG_BLUEPAD32_PLATFORM_CUSTOM
+@@ -21,7 +23,7 @@ void bluepad_core_task()
+ 	// initialize CYW43 driver architecture (will enable BT if/because CYW43_ENABLE_BLUETOOTH == 1)
+ 	if (cyw43_arch_init()) {
+ 		loge("failed to initialise cyw43_arch\n");
+-		return -1;
++		return;
+ 	}
+ 
+ 	// Turn-on LED. Turn it off once init is done.
+@@ -42,7 +44,10 @@ main()
+ {
+ 	stdio_init_all();
+ 
+-	multicore_launch_core1(bluepad_core_task);
++	init_gamepad_reports();
++    // Core 1 writes Bluetooth bonds to flash. Reserve the FIFO for SDK lockout.
++    if (!flash_safe_execute_core_init()) return 1;
++    multicore_launch_core1(bluepad_core_task);
+ 	usb_core_task();
+ 
+ 	return 0;
+diff --git a/src/pico_switch_platform.c b/src/pico_switch_platform.c
+index bf5b87c..5b5b2f2 100644
+--- a/src/pico_switch_platform.c
++++ b/src/pico_switch_platform.c
+@@ -172,14 +172,6 @@ static void pico_switch_platform_init(int argc, const char** argv) {
+ 
+ 	uni_gamepad_set_mappings(&mappings);
+ 
+-	idx_r.idx = 0;
+-	idx_r.report.buttons = 0;
+-	idx_r.report.hat = SWITCH_HAT_NOTHING;
+-	idx_r.report.lx = 0;
+-	idx_r.report.ly = 0;
+-	idx_r.report.rx = 0;
+-	idx_r.report.ry = 0;
+-	set_global_gamepad_report(&idx_r);
+ 
+ }
+ 
+@@ -191,17 +183,12 @@ static void pico_switch_platform_on_init_complete(void) {
+     // Start scanning
+     uni_bt_enable_new_connections_unsafe(true);
+ 
+-    // Based on runtime condition you can delete or list the stored BT keys.
+-    if (1)
+-        uni_bt_del_keys_unsafe();
+-    else
+-        uni_bt_list_keys_unsafe();
+-
++    // Keep Bluetooth bonds between boots.
+     // Turn off LED once init is done.
+     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 0);
+ 
+ 	logi("BLUEPAD: ready to fill reports");
+-	multicore_fifo_push_blocking(0); // signal other core to start reading
++
+ }
+ 
+ static void pico_switch_platform_on_device_connected(uni_hid_device_t* d) {
+@@ -210,26 +197,22 @@ static void pico_switch_platform_on_device_connected(uni_hid_device_t* d) {
+ 
+ static void pico_switch_platform_on_device_disconnected(uni_hid_device_t* d) {
+     logi("my_platform: device disconnected: %p\n", d);
+-	// NOT WORKING?
+-	// This is complicated. uni_hid_device_get_idx_for_instance 
+-	// no longer gives us the index once the device is disconnected.
+-	// We assume in this case that a device disconnecting is in a state of no gameplay
+-	// so we set momentarelly all gamepad reports to 0.
+-	// If this disconnection happens during gameplay, the gamepad would be stuck in the last state.
+-	for (int i = 0; i < CONFIG_BLUEPAD32_MAX_DEVICES; i++) {
+-		empty_gamepad_report(&report[i]);
+-		idx_r.idx = i;
+-		idx_r.report = report[i];
+-		set_global_gamepad_report(&idx_r);
+-	}
+-	connected_controllers--;
+-	set_led_status();
++    int idx = uni_hid_device_get_idx_for_instance(d);
++    if (idx < 0 || idx >= CONFIG_BLUEPAD32_MAX_DEVICES) return;
++    empty_gamepad_report(&report[idx]);
++    idx_r.idx = idx;
++    idx_r.report = report[idx];
++    set_global_gamepad_report(&idx_r);
++    connected_controllers &= ~(1u << idx);
++    set_led_status();
+ }
+ 
+ static uni_error_t pico_switch_platform_on_device_ready(uni_hid_device_t* d) {
+     logi("my_platform: device ready: %p\n", d);
+ 
+-	connected_controllers++;
++	int idx = uni_hid_device_get_idx_for_instance(d);
++    if (idx < 0 || idx >= CONFIG_BLUEPAD32_MAX_DEVICES) return UNI_ERROR_INVALID_DEVICE;
++    connected_controllers |= 1u << idx;
+ 	set_led_status();
+     return UNI_ERROR_SUCCESS;
+ }
+@@ -241,7 +224,8 @@ static void pico_switch_platform_on_controller_data(uni_hid_device_t* d, uni_con
+ 	}
+ 
+ 	uni_gamepad_t *gp;
+-	uint8_t idx = uni_hid_device_get_idx_for_instance(d);
++	int idx = uni_hid_device_get_idx_for_instance(d);
++    if (idx < 0 || idx >= CONFIG_BLUEPAD32_MAX_DEVICES) return;
+ 
+ 	gp = &ctl->gamepad;
+ 	fill_gamepad_report(idx, gp);
+diff --git a/src/report.c b/src/report.c
+index 6d6f6c1..c1819dc 100644
+--- a/src/report.c
++++ b/src/report.c
+@@ -1,35 +1,31 @@
+ #include "report.h"
++#include "sdkconfig.h"
++#include "pico/critical_section.h"
+ 
+-#include <stdbool.h>
++// Core 1 publishes one snapshot per player. USB can poll each independently.
++static critical_section_t lock;
++static SwitchOutReport slots[CONFIG_BLUEPAD32_MAX_DEVICES];
++_Static_assert(sizeof(SwitchOutReport) == 8, "Unexpected USB report size");
+ 
+-#include <pico/multicore.h>
+-#include <pico/async_context.h>
+-#include <pico/cyw43_arch.h>
+-#include <memory.h>
+-
+-#include "usb.h"
+-#include "SwitchDescriptors.h"
+-
+-// used between threads
+-SwitchIdxOutReport shared_report;
+-
+-void set_global_gamepad_report(SwitchIdxOutReport *src) {
+-    if (!src) {
+-        return;
++void init_gamepad_reports(void) {
++    critical_section_init(&lock);
++    for (unsigned i = 0; i < CONFIG_BLUEPAD32_MAX_DEVICES; i++) {
++        slots[i] = (SwitchOutReport){.hat = SWITCH_HAT_NOTHING,
++            .lx = SWITCH_JOYSTICK_MID, .ly = SWITCH_JOYSTICK_MID,
++            .rx = SWITCH_JOYSTICK_MID, .ry = SWITCH_JOYSTICK_MID};
+     }
++}
+ 
+-    async_context_t *context = cyw43_arch_async_context();
+-    async_context_acquire_lock_blocking(context);
+-    memcpy(&shared_report, src, sizeof(shared_report));
+-    async_context_release_lock(context);
+-    multicore_fifo_push_timeout_us(0, 1);
++void set_global_gamepad_report(SwitchIdxOutReport *src) {
++    if (!src || src->idx >= CONFIG_BLUEPAD32_MAX_DEVICES) return;
++    critical_section_enter_blocking(&lock);
++    slots[src->idx] = src->report;
++    critical_section_exit(&lock);
+ }
+ 
+-uint32_t unused;
+ void get_global_gamepad_report(SwitchIdxOutReport *dest) {
+-    multicore_fifo_pop_timeout_us(1, &unused);
+-    async_context_t *context = cyw43_arch_async_context();
+-    async_context_acquire_lock_blocking(context);
+-    memcpy(dest, &shared_report, sizeof(*dest));
+-    async_context_release_lock(context);
+-}
+\ No newline at end of file
++    if (!dest || dest->idx >= CONFIG_BLUEPAD32_MAX_DEVICES) return;
++    critical_section_enter_blocking(&lock);
++    dest->report = slots[dest->idx];
++    critical_section_exit(&lock);
++}
+diff --git a/src/usb.c b/src/usb.c
+index 4fbe1d2..591c336 100644
+--- a/src/usb.c
++++ b/src/usb.c
+@@ -1,53 +1,20 @@
+ #include "usb.h"
+-
+-#include <tusb.h>
+-#include <stdint.h>
+-#include <stdbool.h>
+-
+-#include <pico/stdlib.h>
+-#include <pico/cyw43_arch.h>
+-#include <pico/multicore.h>
+-#include <pico/async_context.h>
+-
++#include "tusb.h"
++#include "sdkconfig.h"
+ #include "report.h"
+-#include "SwitchDescriptors.h"
+-
+-void
+-usb_core_task()
+-{
+-	tusb_init();
+-
+-	SwitchIdxOutReport r;
+-	r.idx = 0;
+-	r.report.buttons = 0;
+-	r.report.hat = SWITCH_HAT_NOTHING;
+-	r.report.lx = 0;
+-	r.report.ly = 0;
+-	r.report.rx = 0;
+-	r.report.ry = 0;
+-
+-	// send empty reports while bluepad32 is still not set
+-	uint8_t runs =
+-	        50;  // run for at least 5 seconds sending empty reports, garanteeing host will see the device
+-	while (multicore_fifo_get_status() & 1 == 0 || runs > 0) {
+-		if (tud_hid_n_ready(r.idx)) {
+-			tud_hid_n_report(r.idx, 0, &r.report, sizeof(r.report));
+-		}
+-		runs--;
+-		sleep_ms(100);
+-	}
+-
+-	while (1) {
+-		get_global_gamepad_report(&r);
+-
+-		tud_task();
+-		if (tud_suspended()) {
+-			tud_remote_wakeup();
+-			continue;
+-		}
+ 
+-		if (tud_hid_n_ready(r.idx)) {
+-			tud_hid_n_report(r.idx, 0, &r.report, sizeof(r.report));
+-		}
+-	}
++_Static_assert(CFG_TUD_HID == CONFIG_BLUEPAD32_MAX_DEVICES, "USB/Bluetooth slot mismatch");
++
++void usb_core_task(void) {
++    tusb_init();
++    for (;;) {
++        tud_task();
++        if (!tud_ready()) continue;
++        for (uint8_t i = 0; i < CFG_TUD_HID; ++i) {
++            if (!tud_hid_n_ready(i)) continue;
++            SwitchIdxOutReport r = {.idx = i};
++            get_global_gamepad_report(&r);
++            tud_hid_n_report(i, 0, &r.report, sizeof(r.report));
++        }
++    }
+ }

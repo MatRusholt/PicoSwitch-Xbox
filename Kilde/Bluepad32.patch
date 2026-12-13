@@ -1,0 +1,13 @@
+diff --git a/src/components/bluepad32/bt/uni_bt_le.c b/src/components/bluepad32/bt/uni_bt_le.c
+index a06c537..b3bec16 100644
+--- a/src/components/bluepad32/bt/uni_bt_le.c
++++ b/src/components/bluepad32/bt/uni_bt_le.c
+@@ -76,7 +76,7 @@ static bool is_scanning;
+ static bool ble_enabled;
+ 
+ // Temporal space for SDP in BLE
+-static uint8_t hid_descriptor_storage[512];
++static uint8_t hid_descriptor_storage[HID_MAX_DESCRIPTOR_LEN * CONFIG_BLUEPAD32_MAX_DEVICES];
+ static btstack_packet_callback_registration_t sm_event_callback_registration;
+ 
+ /**
