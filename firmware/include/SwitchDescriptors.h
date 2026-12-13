@@ -91,7 +91,7 @@ static const uint8_t switch_device_descriptor[] =
 		0x40,		// bMaxPacketSize0 64
 		0x0D, 0x0F, // idVendor 0x0F0D
 		0x92, 0x00, // idProduct 0x92
-		0x00, 0x02, // bcdDevice 2.00
+		0x10, 0x02, // bcdDevice 2.10
 		0x01,		// iManufacturer (String Index)
 		0x02,		// iProduct (String Index)
 		0x00,		// iSerialNumber (String Index)

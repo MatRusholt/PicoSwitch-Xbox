@@ -34,7 +34,7 @@ for slot in range(4):
 status = label("", 12, GREEN, bold=True)
 status.pack(fill="x", pady=(12, 3))
 label("USB reports only. Four interfaces can appear even with no pads connected.\n"
-      "For v2 Wi-Fi, hold BOOTSEL for 3 seconds, release, then show the key.", 10, MUTED).pack(fill="x")
+      "For Wi-Fi, hold BOOTSEL for 3 seconds and release. In v2.1 join PicoSwitch Setup.", 10, MUTED).pack(fill="x")
 devices, states, last = {}, {}, {}
 seen = set()
 passed = False
@@ -62,7 +62,12 @@ def indexed(index):
 
 def key_dialog():
     key = indexed(4)
-    if re.fullmatch("[0-9a-f]{16}", key or ""):
+    if any(v >= 0x0210 for _, _, v in devices.values()):
+        messagebox.showinfo("PicoSwitch Setup",
+                            ("Wi-Fi is on." if key == "open" else "Hold BOOTSEL for 3 seconds and release.") +
+                            "\nJoin PicoSwitch Setup without a password.\nOpen http://192.168.4.1 on your phone."
+                            "\nConfirm your changes with a short BOOTSEL press.")
+    elif re.fullmatch("[0-9a-f]{16}", key or ""):
         messagebox.showinfo("PicoSwitch · Private setup key",
                             f"Wi-Fi network    PicoSwitch\nPassword    {key}\n\nOpen http://192.168.4.1 on your phone.")
     else:
@@ -73,7 +78,7 @@ def key_dialog():
 
 bar = tk.Frame(root, bg=BG)
 bar.pack(fill="x", pady=(10, 0))
-for text, fn in (("Reset test", reset), ("Show Wi-Fi key", key_dialog)):
+for text, fn in (("Reset test", reset), ("Wi-Fi setup", key_dialog)):
     tk.Button(bar, text=text, command=fn, bg=PANEL, fg="white", relief="flat",
               padx=12, pady=5).pack(side="left", padx=(0, 10))
 

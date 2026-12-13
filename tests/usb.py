@@ -26,7 +26,7 @@ class Device:
 
 
 def devices(*args):
-    return [dict(path=i, interface_number=i, release_number=0x200,
+    return [dict(path=i, interface_number=i, release_number=0x210,
                  product_string="PICOSWITCH CONTROLLER") for i in range(4)]
 
 
@@ -42,5 +42,8 @@ with patch.dict(sys.modules, hid=SimpleNamespace(device=Device, enumerate=device
     app["poll"]()
     assert "together" not in app["status"]["text"]
     assert app["indexed"](4) == "off"
+    with patch.object(app["messagebox"], "showinfo") as info:
+        app["key_dialog"]()
+        assert "without a password" in info.call_args.args[1]
 root.destroy()
 print("PASS simulated HID inputs and rejection of A+B on one device")

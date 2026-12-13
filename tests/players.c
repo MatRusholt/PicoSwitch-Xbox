@@ -1,6 +1,13 @@
 #include <assert.h>
 #include <stdio.h>
 #include "routes.h"
+#include "portal.h"
+
+static int writes;
+static bool save(uint8_t labels, uint8_t zone) {
+    writes++;
+    return labels == 1 && zone == 25;
+}
 
 #ifdef TEST_M0
 #undef assert
@@ -77,6 +84,64 @@ int main(void) {
     assert(check("POST /pair","Host: 192.168.4.1\r\n")==INVALID);
     assert(check("POST /pair","Host: 192.168.4.1\r\nOrigin: http://example.org\r\nX-Pico: 1\r\n")==INVALID);
     assert(check("GET /status","Host: example.org\r\n")==INVALID);
-    puts("PASS slots, reconnect order, reports, layout, axes, LED, holds, timers and HTTP routes");
+    assert(check("GET /generate_204","Host: example.org\r\n")==PORTAL);
+    assert(check("POST /reset",h)==INVALID && check("POST /confirm",h)==INVALID);
+    assert(check("POST /wifi",h)==INVALID && check("POST /update",h)==INVALID);
+    assert(!stage_route(&p,SAVE,1,25));
+    assert(WIFI_MS==180000 && CONFIRM_MS==20000);
+    p.wifi_left=WIFI_MS;
+    assert(press(&p,6)==NONE);
+    assert(!stage_route(&p,SAVE,1,33) && !stage_route(&p,SAVE,2,1));
+    assert(stage_route(&p,SAVE,1,25));
+    assert(!stage_route(&p,SAVE,0,10) && !stage_route(&p,OPEN_PAIR,0,0));
+    assert(press(&p,5)==NONE && writes==0);
+    advance(&p,40,false);
+    assert(led_on(&p,40) && !led_on(&p,150) && led_on(&p,240));
+    assert(press(&p,5)==CONFIRM);
+    confirm_change(&p,save);
+    assert(writes==1 && p.outcome==ACCEPTED && !p.pending.left);
+    confirm_change(&p,save);
+    assert(writes==1);
+    assert(stage_route(&p,OPEN_PAIR,0,0) && !p.pair_left);
+    advance(&p,CONFIRM_MS,false);
+    assert(p.outcome==EXPIRED && !p.pair_left && press(&p,4)==NONE);
+    advance(&p,40,true);
+    assert(!stage_route(&p,OPEN_PAIR,0,0));
+    advance(&p,40,false);
+    assert(stage_route(&p,OPEN_PAIR,0,0));
+    advance(&p,40,false);
+    assert(press(&p,4)==CONFIRM);
+    confirm_change(&p,save);
+    assert(p.pair_left==PAIR_MS);
+    assert(stage_route(&p,END_PAIR,0,0) && p.pair_left==PAIR_MS);
+    advance(&p,40,false);
+    assert(press(&p,4)==CONFIRM);
+    confirm_change(&p,save);
+    assert(!p.pair_left);
+    assert(stage_route(&p,SAVE,1,24));
+    advance(&p,40,false);
+    assert(press(&p,4)==CONFIRM);
+    confirm_change(&p,save);
+    assert(writes==2 && p.outcome==FAILED);
+    assert(stage_route(&p,SAVE,0,8));
+    advance(&p,40,false);
+    assert(press(&p,75)==WIFI);
+    end_setup(&p);
+    confirm_change(&p,save);
+    assert(writes==2 && p.outcome==IDLE);
+    p.wifi_left=2500;
+    assert(stage_route(&p,OPEN_PAIR,0,0));
+    advance(&p,2400,false);
+    assert(press(&p,6)==NONE && !p.pending.left && !p.wifi_left);
+    assert(press(&p,6)==PAIR);
+    uint8_t q[64]={0x12,0x34,1,0,0,1,0,0,0,0,0,0,1,'a',0,0,1,0,1};
+    assert(dns_reply(q,19,20)==0 && dns_reply(q,18,64)==0);
+    assert(dns_reply(q,19,64)==35 && q[7]==1 && q[31]==192 && q[34]==1);
+    assert(dns_reply(q,35,64)==0);
+    q[2]=1; q[12]=0xc0;
+    assert(dns_reply(q,19,64)==0);
+    q[12]=1; q[16]=28;
+    assert(dns_reply(q,19,64)==19 && q[7]==0);
+    puts("PASS slots, physical confirmation, expiry, LED, timers, HTTP and DNS");
     return 0;
 }

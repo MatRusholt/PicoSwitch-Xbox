@@ -1,5 +1,16 @@
 # PicoSwitch Xbox changes
 
+## 2.1.0-rc.1 · Open setup with physical confirmation
+
+RP2040 Pico W only. USB revision 0210. Boot and four USB interfaces verified on Windows after flashing.
+
+* Hold BOOTSEL for 3 seconds to enable **PicoSwitch Setup** for up to 3 minutes. No password or PC app needed. Use http://192.168.4.1 if the portal does not open automatically.
+* Check the exact settings or pairing request on your phone. Confirm with a short BOOTSEL press within 20 seconds. A double flash indicates a pending change. Ignore it to let it expire.
+* Wi-Fi starts off. One phone lease is available per session. The network is unencrypted, so use setup in a trusted location. Anyone nearby can potentially see inputs.
+* Existing 2.0 controller slots and settings are retained. The USB tester now labels its optional connection guide **Wi-Fi setup**.
+
+Software checks cover the physical confirmation logic, timeouts, phone UI, DNS and USB tester. Switch and two-player hardware validation are pending for this build.
+
 ## 2.0.0-rc.1 · Hardware test pending
 
 RP2040 Pico W only. USB revision 0200.

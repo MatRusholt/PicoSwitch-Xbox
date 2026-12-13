@@ -12,9 +12,15 @@ i{border-radius:50%;background:#293c4b;color:#c0d0dc;flex:none;width:38px;line-h
 .live i,button{background:#74e9ba;color:#0b2523}button,select{border:0;border-radius:10px;padding:12px 14px;font:600 15px system-ui;cursor:pointer}
 button:disabled,select:disabled{opacity:.5}#pair{white-space:nowrap}select{background:#283c4a;color:white;width:100%;margin:10px 0 5px}
 input{width:100%;accent-color:#74e9ba;margin:16px 0 20px}label{font-weight:600}.line{margin-top:20px}#save{width:100%}#msg{text-align:center;margin-top:8px}footer{margin-top:16px}.box{margin-top:22px}#link{color:#74e9ba}
+#approval{position:sticky;top:8px;z-index:2;background:#ffdc95;color:#332510;padding:14px 16px;border-radius:14px;margin:14px 0;box-shadow:0 6px 24px #0006}
+#approval strong,#approval span{display:block}#approval span{font-size:14px;margin-top:4px}
+#security{margin-top:12px;color:#ffdc95}#notice{color:#74e9ba;margin-top:8px}
 </style></head>
-<body><header><div><h1>PicoSwitch</h1><small>Xbox adapter · 2.0.0-rc.1</small></div><div><b id="time">–</b><small>Wi-Fi left</small></div></header>
-<section><div><h2 id="mode">Connecting…</h2><p id="hint">Keep your phone on PicoSwitch.</p></div><button id="pair" disabled>Pair</button></section>
+<body><header><div><h1>PicoSwitch</h1><small>Xbox adapter · 2.1.0-rc.1</small></div><div><b id="time">–</b><small>Wi-Fi left</small></div></header>
+<p id="security">Open Wi-Fi · Anyone nearby may see inputs. Only confirm changes you requested.</p>
+<aside id="approval" role="status" hidden><strong id="action"></strong><span id="instructions"></span></aside>
+<p id="notice" role="status"></p>
+<section><div><h2 id="mode">Connecting…</h2><p id="hint">Stay on PicoSwitch Setup.</p></div><button id="pair" disabled>Pair</button></section>
 <div class="line"><h2>USB outputs</h2><small id="link">Waiting</small></div>
 <p>Buttons use Switch names. Sticks centre at 128.</p>
 <div id="pads"></div>
@@ -23,8 +29,8 @@ input{width:100%;accent-color:#74e9ba;margin:16px 0 20px}label{font-weight:600}.
 <p id="map"></p>
 <div class="line"><label for="zone">Stick dead zone</label><output id="value" for="zone">–</output></div>
 <input type="range" min="0" max="32" id="zone" disabled>
-<button id="save" disabled>Save for all players</button><p id="msg" role="status">Settings are stored on your Pico.</p></div>
-<footer>Hold BOOTSEL for 3 seconds and release to end setup. Wi-Fi also stops after five minutes. Saved controllers can reconnect while pairing is closed.</footer>
+<button id="save" disabled>Request settings change</button><p id="msg" role="status">Tap BOOTSEL when prompted to save for all players.</p></div>
+<footer>Hold BOOTSEL for 3 seconds and release to end setup. Wi-Fi stops after three minutes. Pending changes expire after 20 seconds. Saved controllers can reconnect while pairing is closed.</footer>
 <script>
 const $=id=>document.getElementById(id);
 const names="Y B A X L R ZL ZR − + L3 R3 Home Capture".split(" ");
@@ -34,7 +40,7 @@ const cards=Array.from({length:4},(_,i)=>{
  a.innerHTML="<i>"+(i+1)+"</i><div><strong>Waiting</strong><small></small></div>";
  $("pads").append(a);return a;
 });
-let dirty=false,busy=false,open=false,timer;
+let dirty=false,busy=false,open=false,timer,lastResult=0;
 function explain(){
  $("value").textContent=$("zone").value+" / 128";
  $("map").textContent=$("layout").value==="1"?"Xbox A → A, B → B, X → X, Y → Y":"Xbox A → B, B → A, X → Y, Y → X";
@@ -47,7 +53,25 @@ function render(s){
  $("hint").textContent=open?"Pair one controller at a time.":"Known pads can reconnect.";
  $("pair").textContent=open?"Close":"Pair 90 s";
  $("link").textContent="Live";
- if(!dirty){$("layout").value=String(s.labels);$("zone").value=s.zone;explain()}
+ const pending=!!s.pending;
+ $("approval").hidden=!pending;
+ if(pending){
+  const wanted=s.layoutRequest?"Xbox letters":"Nintendo positions";
+  $("action").textContent=s.pending===1?wanted+" · Dead zone "+s.zoneRequest:
+   s.pending===2?"Open pairing for 90 seconds?":"Close pairing?";
+  $("instructions").textContent="Tap and release BOOTSEL to confirm · "+s.left+" s left. Ignore to discard.";
+  $("notice").textContent="";
+  if(s.pending===1){
+   $("layout").value=String(s.layoutRequest);$("zone").value=String(s.zoneRequest);explain();
+   dirty=false;
+  }
+ }else if(lastResult===1 || s.result!==lastResult){
+  $("notice").textContent=["","","Confirmed on Pico.","Request expired. Nothing changed.","Could not save. Try again."][s.result]||"";
+ }
+ lastResult=s.result;
+ if(!pending && !dirty){$("layout").value=String(s.labels);$("zone").value=String(s.zone);explain()}
+ $("msg").textContent=pending?"Waiting for physical confirmation.":dirty?"Unsaved changes":
+  "Tap BOOTSEL when prompted to save for all players.";
  s.pads.forEach(([state,b,h,x,y,u,v,bat],i)=>{
   const card=cards[i],connected=state===2;
   card.classList.toggle("live",connected);
@@ -55,7 +79,7 @@ function render(s){
   card.querySelector("strong").textContent=connected?(keys.join(" + ")||"Connected"):state?"Remembered":"Available";
   card.querySelector("small").textContent=connected?"L "+x+", "+y+"  ·  R "+u+", "+v+(bat?"  ·  Battery "+Math.round((bat-1)*100/254)+"%":""):state?"Waiting for reconnect":"No controller saved";
  });
- lock(false);
+ lock(pending || s.wifi<=2);
 }
 async function request(path="status"){
  if(busy){if(path!=="status")setTimeout(()=>request(path),100);return}
@@ -64,11 +88,14 @@ async function request(path="status"){
  if(edit)lock(true);
  try{
   const res=await fetch("/"+path,{method:edit?"POST":"GET",headers:edit?{"X-Pico":"1"}:{},signal:ctrl.signal,cache:"no-store"});
+  if(res.status===409){$("notice").textContent="Busy. Check the current request.";return}
   if(!res.ok)throw Error();
   const s=await res.json();
-  if(path.startsWith("save/")){dirty=false;$("msg").textContent="Saved on your Pico."}
+  if(path.startsWith("save/"))dirty=false;
   render(s);
  }catch(e){
+  $("approval").hidden=true;$("notice").textContent="";
+  $("msg").textContent="Check the settings after reconnecting.";
   lock(true);$("link").textContent="Offline";$("time").textContent="–";
   $("mode").textContent="Waiting for Pico";$("hint").textContent="Check Wi-Fi or restart setup.";
   if(edit)$("msg").textContent="Change unconfirmed. Reconnect and check.";
@@ -77,6 +104,6 @@ async function request(path="status"){
 }
 $("pair").onclick=()=>request(open?"close":"pair");
 $("save").onclick=()=>request("save/"+$("layout").value+"/"+$("zone").value);
-$("layout").oninput=$("zone").oninput=()=>{dirty=true;explain();$("msg").textContent="Unsaved changes"};
+$("layout").oninput=$("zone").oninput=()=>{$("notice").textContent="";dirty=true;explain();$("msg").textContent="Unsaved changes"};
 request();
 </script></body></html>

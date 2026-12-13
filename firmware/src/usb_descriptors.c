@@ -148,12 +148,11 @@ tud_descriptor_string_cb(uint8_t index, uint16_t langid)
 		// Note: the 0xEE index string is a Microsoft OS 1.0 Descriptors.
 		// https://docs.microsoft.com/en-us/windows-hardware/drivers/usbcon/microsoft-defined-usb-descriptors
 
-        char key[17];
         bool labels;
         const char *str;
         if (index == 4 || index == 5) {
-            read_setup(key, &labels);
-            str = index == 5 ? (labels ? "letters" : "positions") : (key[0] ? key : "off");
+            bool wifi = read_setup(&labels);
+            str = index == 5 ? (labels ? "letters" : "positions") : (wifi ? "open" : "off");
         } else {
             if (index >= sizeof(switch_string_descriptors) / sizeof(switch_string_descriptors[0])) return NULL;
             str = (const char *)switch_string_descriptors[index];

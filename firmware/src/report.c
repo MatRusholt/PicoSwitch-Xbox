@@ -31,21 +31,19 @@ void get_global_gamepad_report(SwitchIdxOutReport *dest) {
 }
 
 #include "setup.h"
-#include <string.h>
-static char setup_key[17];
-static bool setup_labels;
+static bool setup_wifi, setup_labels;
 
-void publish_setup(const char *key, bool labels) {
+void publish_setup(bool wifi, bool labels) {
     critical_section_enter_blocking(&lock);
-    if (key) memcpy(setup_key, key, sizeof(setup_key));
-    else memset(setup_key, 0, sizeof(setup_key));
+    setup_wifi = wifi;
     setup_labels = labels;
     critical_section_exit(&lock);
 }
 
-void read_setup(char key[17], bool *labels) {
+bool read_setup(bool *labels) {
     critical_section_enter_blocking(&lock);
-    memcpy(key, setup_key, sizeof(setup_key));
+    bool wifi = setup_wifi;
     *labels = setup_labels;
     critical_section_exit(&lock);
+    return wifi;
 }

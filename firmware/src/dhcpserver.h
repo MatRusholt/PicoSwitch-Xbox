@@ -29,7 +29,7 @@
 #include "lwip/ip_addr.h"
 
 #define DHCPS_BASE_IP (16)
-#define DHCPS_MAX_IP (8)
+#define DHCPS_MAX_IP (1)
 
 typedef struct _dhcp_server_lease_t {
     uint8_t mac[6];

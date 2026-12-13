@@ -1,4 +1,4 @@
-# Building PicoSwitch Xbox 2.0.0-rc.1
+# Building PicoSwitch Xbox 2.1.0-rc.1
 
 Run commands from the repository root. Install Git, Python 3, CMake 3.x, Ninja, a native C/C++ toolchain and Arm GNU Toolchain for bare metal with newlib. Use a short local checkout path on Windows.
 
@@ -14,7 +14,13 @@ In PowerShell use `python` and `$env:PICO_SDK_PATH = "$PWD\.deps\sdk"`. Output i
 
 The preparation script fetches pinned copies of Pico SDK 1.5.1, Bluepad32 4.0.2 and BTstack into `.deps`. The v2 Bluepad32 patch includes the original multi-controller descriptor change, filters Bluetooth discovery by saved addresses or the pairing timer, uses the lwIP polling architecture and keeps a local source path out of diagnostics. The BTstack HIDS fix comes from `Kilde/BTstack.patch`. The remaining v1 patches are historical.
 
-Core 0 services TinyUSB and snapshots. Core 1 polls Bluetooth and lwIP, handles BOOTSEL in RAM with SDK multicore lockout, and stores the player table and preferences in the BTstack flash bank. USB indexed strings 4 and 5 expose the setup key while Wi-Fi is active and the current layout respectively. The standard eight-byte reports are unchanged. The phone page is embedded at build time.
+Core 0 services TinyUSB and snapshots. Core 1 polls Bluetooth and lwIP, handles BOOTSEL in RAM with SDK multicore lockout, and stores the player table and preferences in the BTstack flash bank. USB indexed strings 4 and 5 expose only the setup state (open or off) and the current layout. The 2.0 flash record, including the old random key field, stays compatible for rollback. The open AP does not use or disclose that field. The standard eight-byte reports are unchanged. The phone page is embedded at build time.
+
+## Temporary access point
+
+The CYW43 driver is asked to limit associations to one. The DHCP server independently grants a single lease per setup session. HTTP and DNS check the lease address and ARP entry. These limits do not authenticate a phone. DNS answers local IPv4 queries with 192.168.4.1 and HTTP probes can trigger a captive portal. HTTPS is never intercepted. Use the numeric HTTP address if the phone does not open a portal.
+
+A POST can only stage a change. The firmware rejects replacement, a request while the button is down and an approval after expiry. It requires a sampled button release after staging, then a short press and release. The LED and page display a pending request for at most 20 seconds. An AP shutdown clears pending state. No web endpoint can confirm, reset or flash the Pico.
 
 ## Tests
 
@@ -29,10 +35,11 @@ With the Python package `unicorn` and Arm GCC, `python3 tests/arm.py` runs the s
 
 ## Hardware checks still required
 
-- Verify revision 0200, both pads simultaneously, neutral reports on disconnect and reverse-order reconnect after power loss.
+- Verify both pads simultaneously, neutral reports on disconnect and reverse-order reconnect after power loss.
 - Check that pairing times out and unknown controllers stay out while saved ones can reconnect.
-- Check the LED, USB key dialog, phone DHCP, live inputs, both layouts, dead zone persistence and Wi-Fi shutdown after five minutes.
-- Test the physical reset only when willing to clear all pairings and preferences. Confirm a fresh key and empty player list.
+- Check the LED, phone DHCP and portal, live inputs, both layouts, dead zone persistence and Wi-Fi shutdown after three minutes.
+- Try another phone during setup. Check that the first retains the only lease and a pending request cannot be replaced. Check timeout and shutdown without a tap.
+- Test the physical reset only when willing to clear all pairings and preferences. Confirm default settings and an empty player list.
 - Verify independent control on a Switch dock and test radio range inside the printed case.
 
 ## Source history

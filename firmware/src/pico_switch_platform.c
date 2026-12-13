@@ -32,13 +32,13 @@ static void send_slot(int slot) {
     set_global_gamepad_report(&r);
 }
 
-bool apply_options(uint8_t labels, uint8_t zone) {
+static bool apply_options(uint8_t labels, uint8_t zone) {
     Settings next = players.cfg;
     if (labels == next.labels && zone == next.zone) return true;
     next.labels = labels;
     next.zone = zone;
     if (!persist(&next)) return false;
-    publish_setup(ap ? next.key : NULL, labels);
+    publish_setup(ap, labels);
     for (int i = 0; i < PLAYERS; i++) send_slot(i);
     return true;
 }
@@ -58,7 +58,7 @@ static void ready(void) {
         if (!persist(&s)) return;
     }
     players.cfg = s;
-    publish_setup(NULL, s.labels);
+    publish_setup(false, s.labels);
     for (int i = 0; i < PLAYERS; i++) release_pad(&players, i);
     if (!known(&s, 0)) players.pair_left = PAIR_MS;
     last = to_ms_since_boot(get_absolute_time());
@@ -156,16 +156,18 @@ void service_controls(void) {
         watchdog_reboot(0, 0, 50);
         while (true) tight_loop_contents();
     }
+    if (action == CONFIRM) confirm_change(&players, apply_options);
     if (action == PAIR) players.pair_left = PAIR_MS;
     if (action == WIFI) players.wifi_left = ap ? 0 : WIFI_MS;
     if (ap && !players.wifi_left) {
+        end_setup(&players);
         web_stop();
         ap = false;
-        publish_setup(NULL, players.cfg.labels);
+        publish_setup(false, players.cfg.labels);
     } else if (!ap && players.wifi_left) {
         ap = web_start(&players);
-        if (ap) publish_setup(players.cfg.key, players.cfg.labels);
-        else players.wifi_left = 0;
+        if (ap) publish_setup(true, players.cfg.labels);
+        else end_setup(&players);
     }
     static bool lit = true;
     bool next = led_on(&players, now);

@@ -63,7 +63,7 @@
 #define PORT_DHCP_SERVER (67)
 #define PORT_DHCP_CLIENT (68)
 
-#define DEFAULT_LEASE_TIME_S (24 * 60 * 60) // in seconds
+#define DEFAULT_LEASE_TIME_S 600 // longer than the entire setup session
 
 #define MAC_LEN (6)
 #define MAKE_IP4(a, b, c, d) ((a) << 24 | (b) << 16 | (c) << 8 | (d))
@@ -200,8 +200,9 @@ static void dhcp_server_process(void *arg, struct udp_pcb *upcb, struct pbuf *p,
         goto ignore_request;
     }
 
-    if (dhcp_msg.op != 1 || dhcp_msg.hlen != 6 || src_port != PORT_DHCP_CLIENT ||
+    if (dhcp_msg.op != 1 || dhcp_msg.htype != 1 || dhcp_msg.hlen != 6 || src_port != PORT_DHCP_CLIENT ||
         memcmp(dhcp_msg.options, "\x63\x82\x53\x63", 4)) goto ignore_request;
+    if (!memcmp(dhcp_msg.chaddr, "\x00\x00\x00\x00\x00\x00", MAC_LEN)) goto ignore_request;
     dhcp_msg.op = DHCPOFFER;
     memcpy(&dhcp_msg.yiaddr, &ip4_addr_get_u32(ip_2_ip4(&d->ip)), 4);
 

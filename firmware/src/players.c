@@ -59,24 +59,75 @@ SwitchOutReport output(const Players *p, int slot) {
 
 static uint32_t remaining(uint32_t t, uint32_t dt) { return t > dt ? t - dt : 0; }
 
+// Only one immutable request per confirmation. Network handlers never call apply().
+bool request_change(Players *p, enum Change change, uint8_t labels, uint8_t zone) {
+    if (p->wifi_left < 2000 || p->pending.left || p->held) return false;
+    if (change != OPTIONS && change != START_PAIR && change != STOP_PAIR) return false;
+    if (change == OPTIONS && (labels > 1 || zone > MAX_ZONE)) return false;
+    p->pending = (Pending){change, labels, zone,
+        p->wifi_left < CONFIRM_MS ? p->wifi_left : CONFIRM_MS, false};
+    p->outcome = WAITING;
+    return true;
+}
+
+void end_setup(Players *p) {
+    p->wifi_left = 0;
+    p->pending = (Pending){0};
+    p->outcome = IDLE;
+}
+
+void confirm_change(Players *p, bool (*apply)(uint8_t, uint8_t)) {
+    Pending request = p->pending;
+    if (!p->wifi_left || !request.left || !request.armed) return;
+    p->pending = (Pending){0};
+    p->outcome = ACCEPTED;
+    switch (request.change) {
+    case START_PAIR: p->pair_left = PAIR_MS; break;
+    case STOP_PAIR: p->pair_left = 0; break;
+    case OPTIONS:
+        if (!apply(request.labels, request.zone)) p->outcome = FAILED;
+        break;
+    default: p->outcome = FAILED; break;
+    }
+}
+
 enum Action advance(Players *p, uint32_t elapsed, bool pressed) {
     p->pair_left = remaining(p->pair_left, elapsed);
+    if (pressed && !p->held) p->began_in_wifi = p->wifi_left > 0;
     p->wifi_left = remaining(p->wifi_left, elapsed);
+    if (p->pending.left) {
+        p->pending.left = remaining(p->pending.left, elapsed);
+        if (!p->pending.left || !p->wifi_left) {
+            p->pending = (Pending){0};
+            p->outcome = EXPIRED;
+        }
+    }
     if (pressed) {
         if (p->held < 11000) p->held += elapsed > 100 ? 100 : elapsed;
         return NONE;
     }
+    // Require a sampled release after staging, then a fresh press and release.
+    if (!p->held && p->pending.left) p->pending.armed = true;
     uint32_t t = p->held;
     p->held = 0;
     if (t >= 10000) return RESET;
+    // A hold crossing the AP timeout must neither reopen Wi-Fi nor start pairing.
+    if (p->began_in_wifi && !p->wifi_left) return NONE;
     if (t >= 2500 && t < 7000) return WIFI;
-    if (t >= 80 && t < 1500) return PAIR;
+    if (t >= 80 && t < 1500) {
+        if (!p->wifi_left) return PAIR;
+        return p->pending.armed && p->pending.left ? CONFIRM : NONE;
+    }
     return NONE;
 }
 
 bool led_on(const Players *p, uint32_t now) {
     if (p->held >= 10000) return (now % 160) < 80;
     if (p->held >= 2500) return true;
+    if (p->pending.left) {
+        uint32_t ms = now % 1100;
+        return ms < 100 || (ms >= 220 && ms < 320);
+    }
     if (p->pair_left) return now % 400 < 200;
     if (p->wifi_left) return now % 1500 < 1300;
     int count = 0;

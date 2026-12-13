@@ -18,6 +18,6 @@ for i in range(len(data) // 512):
     assert chunk == block[32:32+len(chunk)]
 assert len(data) // 2 <= 2*1024*1024 - 8192
 assert not any(path in raw.lower() for path in (b"/users/", b"\\users\\", b"/home/"))
-assert b"PICOSWITCH CONTROLLER" in raw and b"2.0.0-rc.1" in raw
-assert bytes.fromhex("12 01 00 02 00 00 00 40 0D 0F 92 00 00 02 01 02 00 01") in raw
+assert b"PICOSWITCH CONTROLLER" in raw and b"2.1.0-rc.1" in raw
+assert bytes.fromhex("12 01 00 02 00 00 00 40 0D 0F 92 00 10 02 01 02 00 01") in raw
 print(len(data)//512, "verified blocks.", hashlib.sha256(data).hexdigest())
