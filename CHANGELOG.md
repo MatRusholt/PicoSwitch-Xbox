@@ -1,0 +1,17 @@
+# PicoSwitch Xbox changes
+
+## 2.0.0-rc.1 · Hardware test pending
+
+RP2040 Pico W only. USB revision 0200.
+
+* Save up to four controller addresses and reserve each USB slot across reconnects.
+* Open pairing for 90 seconds on first use or on a short BOOTSEL press. Count connected pads with the onboard LED.
+* Hold BOOTSEL for three seconds to enable a five-minute local setup network. Show the generated key in the Windows USB tester.
+* View buttons, sticks and reported battery levels from a phone. Choose Nintendo positions or matching Xbox letters and adjust the dead zone.
+* Hold BOOTSEL for ten seconds and release to erase saved controllers, Bluetooth keys and preferences.
+
+The firmware builds and passes software checks. Physical Bluetooth, Wi-Fi, BOOTSEL and console tests are pending. Keep the v1 UF2 available for rollback.
+
+## v1 test · USB 0101
+
+Two independent Xbox pads verified on Windows with the multi-BLE changes. The published v1 file differs only in a diagnostic path. SHA-256 `6b93607034cac5983322d07d34304b12d5993aeda01d3726a0c9df9e47043520`.

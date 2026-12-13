@@ -1,41 +1,69 @@
 # PicoSwitch Xbox
 
-To trådløse Xbox-controllere på én Raspberry Pi Pico W med USB til Nintendo Switch.
+Connect two Bluetooth Xbox controllers to one Raspberry Pi Pico W. Each controller gets its own USB gamepad interface for a Nintendo Switch or Switch OLED dock.
 
-![PicoSwitch med kliklåg](Kasse/PicoSwitch.png)
+![PicoSwitch enclosure with removable lid](Kasse/PicoSwitch.png)
 
-[Print kassen til Pico W med ben](Kasse/README.md) · [P2S](Kasse/PicoSwitch-P2S.3mf) · [X1E](Kasse/PicoSwitch-X1E.3mf) · [STEP](Kasse/PicoSwitch.step)
+[Printable case](Kasse/README.md) · [P2S](Kasse/PicoSwitch-P2S.3mf) · [X1E](Kasse/PicoSwitch-X1E.3mf) · [STEP](Kasse/PicoSwitch.step) · [Build guide](firmware/README.md) · [Dansk guide til v1](README-v1-da.md)
 
-## Status
+## Which firmware should I use?
 
-Den 13. december 2026 blev to Xbox-controllere testet via samme Pico W på Windows. Original firmware gav knaptryk på én USB-indgang. Den ændrede version gav samtidige uafhængige tryk på USB 1 og 2. Test på Nintendo Switch samt fysisk pasform af kassen afventer.
+| Version | Status |
+| --- | --- |
+| [v1 test UF2](PicoSwitch-Xbox-Pico-W-test.uf2) · USB 0101 | Two Xbox controllers produced independent, simultaneous input on Windows on 13 December 2026. The published file replaces a local diagnostic path in the tested build. |
+| 2.0.0-rc.1 · USB 0200 | Development build with remembered slots, LED status, a pairing window and mobile setup. Software checks passed. Physical validation is pending. See [release notes](CHANGELOG.md). |
 
-## PC-test
+**Switch compatibility is still unverified for both builds.** Four USB interfaces appear even with no controllers connected. Two independent button presses are the useful test. Four-player operation has not been tested.
 
-Brug Python 3 med Tk og installér afhængigheden med `python -m pip install -r requirements.txt`. Åbn derefter **Start PC-test.cmd** på Windows. Testen læser kun PicoSwitch-enheden med VID 0F0D og PID 0092.
+## Install on a Pico W
 
-1. Sæt Picoen i pc’en med et USB-datakabel. Lad BOOTSEL være sluppet ved normal brug.
-2. Tænd den første controller, og hold parringsknappen ved USB-stikket inde, til Xbox-logoet blinker hurtigt. Vent, til det lyser konstant. Tryk A og se, hvilken USB-indgang der reagerer.
-3. Lad den første være tændt. Gentag med den anden og tryk B. Spring Windows’ tilbud om Bluetooth-parring over.
-4. Hold A på den første og B på den anden samtidig i tre sekunder. To forskellige USB-indgange skal vise hver sit tryk. Slip én ad gangen og kontroller, at den anden fortsat reagerer.
-5. Gentag efter at have taget Picoens USB-kabel ud og sat det i igen. Ved ændret parringsrækkefølge kan indgangene skifte plads.
+Use the original **RP2040 Pico W** and a USB data cable. Save a private flash backup with picotool if possible. Backups can contain Bluetooth keys and Wi-Fi credentials.
 
-Fire USB-indgange kan ses uden tilsluttede controllere. Testen får ikke Bluetooth-adresser eller status på selve parringen. Den viser de knapper, som Picoen sender til pc’en.
+1. Unplug the Pico. Hold BOOTSEL while connecting USB and release it when the RPI-RP2 drive appears.
+2. Copy the chosen UF2 to RPI-RP2. The board restarts. For v2, build from [source](firmware/README.md) or use the matching file from [Releases](https://github.com/MatRusholt/PicoSwitch-Xbox/releases) when available.
+3. On the first v2 boot, pairing opens for 90 seconds. Power on the first Xbox pad. Hold its pairing button until the logo flashes quickly, then wait for a steady light and check the buttons. Repeat for the second pad. Ignore Windows Bluetooth pairing prompts.
+4. To return to v1, repeat the USB installation with the v1 file. Changing firmware can leave saved settings in flash.
 
-## Testfirmware
+## Controls in v2
 
-**PicoSwitch-Xbox-Pico-W-test.uf2** er kun til Raspberry Pi Pico W med RP2040. Kontrollér korttypen først. Gem om muligt den oprindelige firmware med picotool før udskiftning. Ved installation holdes BOOTSEL inde, mens USB tilsluttes. Slip, når RPI-RP2 vises, og kopiér UF2-filen til drevet. Picoen genstarter. Den nye USB-revision er 0101. Filen er en testversion. Gentag PC-testen efter installation.
+Press BOOTSEL **after** the Pico has started. Actions happen on release.
 
-## Switch og Switch OLED
+| Hold time | Action |
+| --- | --- |
+| About half a second | Open pairing for 90 seconds |
+| 3 seconds | Toggle the local setup network for up to 5 minutes |
+| 10 seconds, until the LED flashes very fast | Clear remembered players, Bluetooth keys, settings and Wi-Fi password, then restart |
 
-Tilslut Picoen til USB på docken. Aktivér *System Settings → Controllers and Sensors → Pro Controller Wired Communication*. Gå til *Controllers → Change Grip/Order*. Prøv LB + RB på hver Xbox-controller efter tur. Kontrollér, at der kommer to spillere, og test i et lokalt spil for to. Knapperne følger Nintendo-placeringen, så Xbox B svarer til Nintendo A.
+Fast regular blinking means pairing is open. An almost solid light indicates Wi-Fi setup. Pairing takes priority over Wi-Fi. In play mode the LED gives one pulse per connected pad every three seconds, or one brief flicker while waiting.
 
-## Kilde og bygning
+The Pico remembers the first available USB slot for each controller address. Turn known controllers on in either order. The console can still assign its own player numbers. Devices that change Bluetooth address may need pairing again. All four saved slots remain reserved until reset.
 
-Grundlaget er [PicoSwitch](https://github.com/juan518munoz/PicoSwitch-WirelessGamepadAdapter/tree/11a69e97161807deb1120d729a62807fefafdfd4) med Bluepad32 4.0.2 (d69cfcb), BTstack 1808b31 og Pico SDK 1.5.1. Se også [fejlrapport 14](https://github.com/juan518munoz/PicoSwitch-WirelessGamepadAdapter/issues/14). Til privat brug. Se Kilde/Licenser.txt.
+## Mobile setup in v2
 
-PicoSwitch.patch hæver Bluetooth-grænserne, gemmer parringer mellem opstarter og deler USB-data op pr. spiller. Bluepad32.patch giver mere samlet plads til BLE-enhedernes HID-beskrivelser. BTstack.patch er Bluepad32s medfølgende rettelse 0001 til HIDS. Anvend hver patch med git apply i roden af det tilsvarende projekt efter initialisering af submodulerne. Brug en separat Pico SDK 1.5.1 med submoduler og PICO_SDK_PATH sat. Byg med cmake -S . -B build -DPICO_BOARD=pico_w og cmake --build build.
+1. Connect the Pico to your PC and start the USB test below. Hold BOOTSEL for 3 seconds and release.
+2. Select **Show Wi-Fi key**. Join **PicoSwitch** on your phone using the displayed password. Stay connected when the phone reports no internet.
+3. Go to [http://192.168.4.1](http://192.168.4.1). Check USB output buttons and sticks, open or close pairing and save the layout and dead zone for all players. Battery estimates appear only when reported. Brief taps can fall between screen refreshes.
+4. Hold BOOTSEL for 3 seconds again to end setup before playing. Wi-Fi starts off at power-up.
 
-GitHub-filen har samme programkode som den PC-testede version. Kun en lokal mappesti i en diagnostiktekst er anonymiseret. Den ændrede fil er sammenlignet med originalen på byte-niveau og er ikke separat flashet.
+The Pico creates a local WPA2 network with a generated password. Anyone with the key nearby can read live input and change settings while setup is active. Only use trusted USB hosts. A factory reset changes the key.
 
-SHA-256 for UF2-filen i dette repository er 6B93607034CAC5983322D07D34304B12D5993AEDA01D3726A0C9DF9E47043520.
+| Layout | Xbox A | Xbox B | Xbox X | Xbox Y |
+| --- | --- | --- | --- | --- |
+| Nintendo positions, default | B | A | Y | X |
+| Match Xbox letters | A | B | X | Y |
+
+## Test two controllers on Windows
+
+Install Python 3 with Tk. From the project folder run `python -m pip install -r requirements.txt` and open **Start PC-test.cmd**. The launcher also supports a local `.venv` with the same dependency.
+
+* Hold A on one controller and B on the other for three seconds. Look for activity on **two different rows**. Release one at a time and check the other still responds.
+* Unplug the Pico, reconnect and turn the pads on in reverse order. On v2 each should return to its previous USB row.
+* The app filters for PICOSWITCH CONTROLLER, VID 0F0D and PID 0092. It shows Xbox button names when the layout is known. A steady logo alone does not establish which device the pad is controlling.
+
+## Test on Switch or Switch OLED
+
+Connect the Pico to USB on the dock. Enable *System Settings → Controllers and Sensors → Pro Controller Wired Communication*. Open *Controllers → Change Grip/Order*. Try LB + RB on each pad in turn. Confirm that two players appear and that each can move independently in a local multiplayer game.
+
+## Credits and notices
+
+Derived from [PicoSwitch WGA](https://github.com/juan518munoz/PicoSwitch-WirelessGamepadAdapter/tree/11a69e97161807deb1120d729a62807fefafdfd4) with [Bluepad32](https://github.com/ricardoquesada/bluepad32/tree/d69cfcb59aad3836e07ba024b4b75c5a7a095d9c), BTstack, TinyUSB, lwIP and the Raspberry Pi Pico SDK. See [upstream issue 14](https://github.com/juan518munoz/PicoSwitch-WirelessGamepadAdapter/issues/14). For personal, non-commercial use. See [third-party notices](Kilde/Licenser.txt), [lwIP](firmware/LICENSE-lwip.txt), [Pico examples](firmware/LICENSE-examples.txt) and [firmware license](firmware/LICENSE).
