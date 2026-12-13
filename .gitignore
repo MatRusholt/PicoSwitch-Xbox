@@ -1,0 +1,12 @@
+*.bin
+Backup/
+*.log
+*.gcode
+*.gcode.3mf
+*.FCBak
+*.FCStd1
+__pycache__/
+.venv/
+.env*
+build/
+PC-*.txt

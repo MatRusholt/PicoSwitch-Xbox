@@ -1,0 +1,7 @@
+*.patch -text
+*.3mf binary
+*.stl binary
+*.FCStd binary
+*.uf2 binary
+*.png binary
+*.step -text
